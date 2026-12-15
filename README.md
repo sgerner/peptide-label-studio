@@ -44,3 +44,9 @@ PORT=3036 PRINTER_PORT=9100 npm start
 ```
 
 The local database is intended to stay on this computer. The server binds to `127.0.0.1` and does not provide remote browser access.
+
+## Product labels
+
+Open **Product labels** in the top bar (or <http://127.0.0.1:3036/products>) to design full 2″ wide × 4″ tall retail labels. Each product stores its name, subtitle, net contents, lot, directions, notes, ingredients, storage, and a shelf life in months. The best-by date is calculated from the chosen print date when the label is printed.
+
+The label is drawn in the browser at the printer's 300 dpi (600 × 1200 dots) and converted to pure black and white, so the preview is exactly what prints. The server sends it as a ZPL graphic, rotated to match the printer's reported canvas in the same way as the vial labels. The fine-print size shrinks automatically to fit; the preview warns when the text cannot fit. Fonts (Cinzel and Cormorant Garamond, SIL Open Font License) are bundled in `public/fonts`.
