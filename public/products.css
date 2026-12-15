@@ -1,0 +1,34 @@
+@font-face { font-family: "Cinzel"; src: url("/fonts/Cinzel.ttf") format("truetype"); font-weight: 400 900; }
+@font-face { font-family: "Cormorant"; src: url("/fonts/Cormorant.ttf") format("truetype"); font-weight: 300 700; }
+@font-face { font-family: "Cormorant"; src: url("/fonts/Cormorant-Italic.ttf") format("truetype"); font-weight: 300 700; font-style: italic; }
+
+.printer-chip { padding: 6px 12px; border-radius: 99px; background: rgb(255 255 255 / 10%); font-size: 11px; }
+
+.product-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 440px);
+  gap: 18px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 22px;
+  align-items: start;
+}
+@media (max-width: 860px) { .product-grid { grid-template-columns: 1fr; } }
+
+.product-picker { display: flex; gap: 8px; align-items: center; }
+.product-picker select { min-height: 33px; border: 1px solid var(--line-strong); border-radius: 9px; padding: 0 8px; }
+
+.product-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; margin-top: 16px; }
+.product-form textarea {
+  width: 100%; padding: 9px 11px; color: var(--ink); border: 1px solid var(--line-strong);
+  border-radius: 10px; font: inherit; font-size: 12px; line-height: 1.45; resize: vertical;
+}
+
+.label-stage { display: grid; place-items: center; margin-top: 14px; padding: 22px; border-radius: 14px; background: #e9ecef; }
+.label-stage canvas { width: 100%; max-width: 300px; height: auto; background: #fff; box-shadow: 0 8px 26px rgb(0 0 0 / 16%); image-rendering: pixelated; }
+.fit-note { min-height: 16px; margin: 10px 0 0; color: var(--muted); font-size: 11px; text-align: center; }
+.fit-note.warn { color: var(--red); font-weight: 700; }
+.print-row { display: grid; grid-template-columns: 1fr 80px; gap: 10px; margin-top: 12px; }
+.print-row .button-print { grid-column: 1 / -1; }
+.print-help { color: var(--muted); font-size: 11px; }
+.product-form .form-actions { padding-left: 0; }

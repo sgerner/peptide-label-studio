@@ -345,3 +345,5 @@ h3 { margin-bottom: 4px; font-size: 13px; letter-spacing: -.01em; }
   .form-actions { flex-wrap: wrap; }
   .form-message { flex-basis: 100%; order: 1; }
 }
+.nav-link { color: #fff; font-size: 12px; font-weight: 700; text-decoration: none; opacity: .85; }
+.nav-link:hover { opacity: 1; text-decoration: underline; }

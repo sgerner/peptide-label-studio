@@ -58,6 +58,20 @@ db.exec(`
     snapshot_json TEXT NOT NULL,
     created_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS products (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    subtitle TEXT NOT NULL DEFAULT '',
+    size TEXT NOT NULL DEFAULT '',
+    ingredients TEXT NOT NULL DEFAULT '',
+    usage TEXT NOT NULL DEFAULT '',
+    tips TEXT NOT NULL DEFAULT '',
+    storage TEXT NOT NULL DEFAULT '',
+    shelf_life_months INTEGER NOT NULL DEFAULT 3,
+    lot TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
@@ -73,6 +87,44 @@ for (const [column, declaration] of [
   if (!peptideSchema.has(column)) db.exec(`ALTER TABLE peptides ADD COLUMN ${column} ${declaration}`);
 }
 chmodSync(DB_PATH, 0o600);
+
+const PRODUCT_FIELDS = [
+  ['name', 60], ['subtitle', 60], ['size', 30], ['ingredients', 600],
+  ['usage', 300], ['tips', 300], ['storage', 200], ['lot', 24],
+];
+const PRODUCT_SELECT = `id, name, subtitle, size, ingredients, usage, tips, storage,
+  shelf_life_months AS shelfLifeMonths, lot, created_at AS createdAt, updated_at AS updatedAt`;
+const getProduct = db.prepare(`SELECT ${PRODUCT_SELECT} FROM products WHERE id = ?`);
+const listProducts = db.prepare(`SELECT ${PRODUCT_SELECT} FROM products ORDER BY name COLLATE NOCASE, id`);
+if (!db.prepare('SELECT 1 FROM products LIMIT 1').get()) {
+  const seeded = new Date().toISOString();
+  db.prepare(`INSERT INTO products (name, subtitle, size, ingredients, usage, tips, storage, shelf_life_months, lot, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 3, '', ?, ?)`).run(
+    'Copper Peptide Serum',
+    'GHK-Cu + SNAP-8 Renewal',
+    '50 g · 1.76 oz',
+    'Aqua (Distilled Water), Niacinamide, Glycerin, Betaine, Panthenol, Ectoin, Phenoxyethanol, Sodium Hyaluronate, Ethylhexylglycerin, Acetyl Octapeptide-3 (SNAP-8), Copper Tripeptide-1 (GHK-Cu), Lactic Acid or Sodium Hydroxide.',
+    'At night, on clean, slightly damp skin, press a few drops over face and neck. Avoid eyelids. Seal with a plain moisturizer.',
+    'Evening use only; wear SPF every morning. Do not layer with vitamin C, AHA/BHA, retinoids, or creams containing EDTA. Patch test first.',
+    'Refrigerate. Keep closed, away from light. Discard if cloudy, off-smelling, or the blue tint fades.',
+    seeded, seeded,
+  );
+}
+
+function normalizeProduct(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new HttpError(400, 'Provide a product to save.');
+  const product = {};
+  for (const [key, maxLength] of PRODUCT_FIELDS) {
+    const value = input[key] == null ? '' : String(input[key]).trim();
+    if (value.length > maxLength) throw new HttpError(400, `${key} must be ${maxLength} characters or fewer.`);
+    product[key] = value;
+  }
+  if (!product.name) throw new HttpError(400, 'Product name is required.');
+  const months = Number(input.shelfLifeMonths);
+  if (!Number.isInteger(months) || months < 1 || months > 36) throw new HttpError(400, 'Shelf life must be 1 to 36 months.');
+  product.shelfLifeMonths = months;
+  return product;
+}
 
 const getSetting = db.prepare('SELECT value FROM app_settings WHERE key = ?');
 const putSetting = db.prepare(`
@@ -534,6 +586,37 @@ function buildPrintPayload(record, quantity, labelsPerStock, printer) {
   return { payload: Buffer.from(formats.join(''), 'ascii'), stockCount };
 }
 
+// Product labels arrive as a portrait 600 x 1200 dot (2" x 4" at 300 dpi)
+// 1-bit bitmap rendered in the browser, MSB first, 1 = black.
+const PRODUCT_W = 600;
+const PRODUCT_H = 1200;
+
+function buildProductPayload(bits, quantity, printer) {
+  const { printWidthDots: pw, labelLengthDots: ll } = printer;
+  const landscape = pw >= ll;
+  // Rotate clockwise for landscape media, matching the vial labels: the top of
+  // the portrait design lands on the right of the printer canvas.
+  const w = landscape ? PRODUCT_H : PRODUCT_W;
+  const h = landscape ? PRODUCT_W : PRODUCT_H;
+  const rowBytes = Math.ceil(w / 8);
+  const out = Buffer.alloc(rowBytes * h);
+  const srcRow = PRODUCT_W / 8;
+  for (let y = 0; y < PRODUCT_H; y += 1) {
+    for (let x = 0; x < PRODUCT_W; x += 1) {
+      if (!(bits[y * srcRow + (x >> 3)] & (0x80 >> (x & 7)))) continue;
+      const nx = landscape ? PRODUCT_H - 1 - y : x;
+      const ny = landscape ? x : y;
+      out[ny * rowBytes + (nx >> 3)] |= 0x80 >> (nx & 7);
+    }
+  }
+  const ox = Math.max(0, Math.round((pw - w) / 2));
+  const oy = Math.max(0, Math.round((ll - h) / 2));
+  const zpl = `^XA\n^CI28\n^PW${pw}\n^LL${ll}\n^LH0,0\n^PR3\n`
+    + `^FO${ox},${oy}^GFA,${out.length},${out.length},${rowBytes},${out.toString('hex').toUpperCase()}^FS\n`
+    + `^PQ${quantity}\n^XZ\n`;
+  return Buffer.from(zpl, 'ascii');
+}
+
 function sendToPrinter(payload, host = selectedPrinterHost) {
   if (!host) return Promise.reject(new Error('No printer is selected.'));
   return new Promise((resolveSend, rejectSend) => {
@@ -650,6 +733,57 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true });
   }
 
+  if (url.pathname === '/api/products' && req.method === 'GET') {
+    return sendJson(res, 200, { products: listProducts.all() });
+  }
+  const productMatch = url.pathname.match(/^\/api\/products(?:\/(\d+))?$/);
+  if (productMatch && (req.method === 'POST' || req.method === 'PUT')) {
+    const p = normalizeProduct(await readJson(req));
+    const values = [p.name, p.subtitle, p.size, p.ingredients, p.usage, p.tips, p.storage, p.shelfLifeMonths, p.lot];
+    const cols = 'name = ?, subtitle = ?, size = ?, ingredients = ?, usage = ?, tips = ?, storage = ?, shelf_life_months = ?, lot = ?';
+    let id;
+    if (req.method === 'POST' && !productMatch[1]) {
+      const ts = now();
+      id = Number(db.prepare(`INSERT INTO products (name, subtitle, size, ingredients, usage, tips, storage, shelf_life_months, lot, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, ts, ts).lastInsertRowid);
+    } else if (req.method === 'PUT' && productMatch[1]) {
+      id = Number(productMatch[1]);
+      if (!getProduct.get(id)) throw new HttpError(404, 'That product was not found.');
+      db.prepare(`UPDATE products SET ${cols}, updated_at = ? WHERE id = ?`).run(...values, now(), id);
+    } else throw new HttpError(405, 'Method not allowed.');
+    return sendJson(res, 200, { product: getProduct.get(id) });
+  }
+  if (productMatch?.[1] && req.method === 'DELETE') {
+    db.prepare('DELETE FROM products WHERE id = ?').run(Number(productMatch[1]));
+    return sendJson(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/products/print' && req.method === 'POST') {
+    const request = await readJson(req, 400_000);
+    const product = getProduct.get(Number(request.productId));
+    if (!product) throw new HttpError(404, 'Save the product before printing.');
+    const quantity = Number(request.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_PRINT_QUANTITY) {
+      throw new HttpError(400, `Label quantity must be from 1 to ${MAX_PRINT_QUANTITY}.`);
+    }
+    const bits = Buffer.from(String(request.bitmap || ''), 'base64');
+    if (bits.length !== (PRODUCT_W / 8) * PRODUCT_H) throw new HttpError(400, 'The label artwork was not the expected 2" x 4" size.');
+    const status = await getPrinterStatus(selectedPrinterHost);
+    if (!status.connected || !status.ready) {
+      throw new HttpError(503, status.error || 'The printer is not reporting READY; no label job was sent.');
+    }
+    if (!status.mediaReady) throw new HttpError(409, 'Printer media dimensions were not readable. Refresh printer status before printing.');
+    const snapshot = { ...product, id: null, productId: product.id, printDate: String(request.printDate || '') };
+    const jobId = insertJob(snapshot, quantity, quantity, 1, 'sending');
+    try {
+      await sendToPrinter(buildProductPayload(bits, quantity, status), status.host);
+      updateJob(jobId, 'submitted', '');
+    } catch (error) {
+      updateJob(jobId, 'outcome-uncertain', error.message);
+      throw new HttpError(502, `The printer connection ended before confirmation. Job ${jobId} was not retried; check the printer before sending it again.`);
+    }
+    return sendJson(res, 200, { message: `${quantity} product label${quantity === 1 ? '' : 's'} submitted.` });
+  }
+
   if (url.pathname === '/api/print' && req.method === 'POST') {
     const request = await readJson(req);
     const id = Number(request.recordId);
@@ -696,6 +830,13 @@ const STATIC_FILES = new Map([
   ['/app.css', ['app.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/favicon.svg', ['favicon.svg', 'image/svg+xml; charset=utf-8']],
+  ['/products', ['products.html', 'text/html; charset=utf-8']],
+  ['/products.js', ['products.js', 'text/javascript; charset=utf-8']],
+  ['/products.css', ['products.css', 'text/css; charset=utf-8']],
+  ['/elada-emblem.png', ['elada-emblem.png', 'image/png']],
+  ['/fonts/Cinzel.ttf', ['fonts/Cinzel.ttf', 'font/ttf']],
+  ['/fonts/Cormorant.ttf', ['fonts/Cormorant.ttf', 'font/ttf']],
+  ['/fonts/Cormorant-Italic.ttf', ['fonts/Cormorant-Italic.ttf', 'font/ttf']],
 ]);
 
 function sendStatic(res, pathname) {

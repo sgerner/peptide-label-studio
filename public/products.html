@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Product Labels · Vial Label Studio</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/products.css">
+  <script src="/products.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div>
+        <div class="brand-name">Product Labels</div>
+        <div class="brand-subtitle">Full 2″ × 4″ retail labels · Elada</div>
+      </div>
+    </div>
+    <nav class="topbar-right">
+      <a class="nav-link" href="/">Vial labels</a>
+      <span class="printer-chip" id="printerChip" aria-live="polite">Checking printer…</span>
+    </nav>
+  </header>
+
+  <main class="product-grid">
+    <section class="panel">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">PRODUCT</p>
+          <h1>Label details</h1>
+        </div>
+        <div class="product-picker">
+          <select id="productSelect" aria-label="Saved products"></select>
+          <button class="button button-outline button-small" id="newProduct" type="button">New</button>
+        </div>
+      </div>
+      <form id="productForm" class="product-form" autocomplete="off">
+        <label class="field"><span>Product name *</span><input name="name" maxlength="60" required></label>
+        <label class="field"><span>Subtitle</span><input name="subtitle" maxlength="60"></label>
+        <label class="field"><span>Net contents</span><input name="size" maxlength="30" placeholder="e.g. 50 g · 1.76 oz"></label>
+        <label class="field"><span>Lot / batch</span><input name="lot" maxlength="24" placeholder="Optional"></label>
+        <label class="field"><span>Best by (months after print date)</span><input name="shelfLifeMonths" type="number" min="1" max="36" required></label>
+        <label class="field field-wide"><span>Directions</span><textarea name="usage" maxlength="300" rows="3"></textarea></label>
+        <label class="field field-wide"><span>Notes &amp; cautions</span><textarea name="tips" maxlength="300" rows="3"></textarea></label>
+        <label class="field field-wide"><span>Ingredients</span><textarea name="ingredients" maxlength="600" rows="4"></textarea></label>
+        <label class="field field-wide"><span>Storage</span><textarea name="storage" maxlength="200" rows="2"></textarea></label>
+        <div class="form-actions field-wide">
+          <button class="button button-danger-quiet" id="deleteProduct" type="button">Delete</button>
+          <span class="form-message" id="formMessage" role="status" aria-live="polite"></span>
+          <button class="button button-primary" type="submit">Save product</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">PRINT PREVIEW</p>
+          <h2>2″ wide × 4″ tall · black &amp; white</h2>
+        </div>
+      </div>
+      <div class="label-stage">
+        <canvas id="labelCanvas" width="600" height="1200" aria-label="Product label preview, exactly as printed"></canvas>
+      </div>
+      <p class="fit-note" id="fitNote" role="status"></p>
+      <div class="print-row">
+        <label class="field"><span>Print date</span><input id="printDate" type="date"></label>
+        <label class="field"><span>Labels</span><input id="quantity" type="number" min="1" max="250" value="1"></label>
+        <button class="button button-print" id="printButton" type="button" disabled>Print labels</button>
+      </div>
+      <p class="print-help" id="printHelp">Save the product to enable printing.</p>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
